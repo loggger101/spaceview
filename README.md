@@ -13,7 +13,7 @@ shows a run's results with the same page.
 ## Install
 
 ```bash
-pip install "spaceview @ git+https://github.com/loggger101/spaceview@v0.1.0"
+pip install "spaceview @ git+https://github.com/loggger101/spaceview@v0.1.1"
 ```
 
 Python 3.10 or later, with pandas and Streamlit 1.51 or later.

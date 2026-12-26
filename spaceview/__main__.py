@@ -11,9 +11,11 @@ APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
 
 
 def command(results, catalog=None, port=None):
-    """What starts Streamlit on one file, for this machine alone: by itself it
-    answers the whole network."""
-    where = ["--server.address", "localhost"]
+    """What starts Streamlit on one file.
+
+    By itself Streamlit answers the whole network, and on a computer's first use of
+    it waits in the terminal for an email address before it opens anything."""
+    where = ["--server.address", "localhost", "--server.showEmailPrompt", "false"]
     where += ["--server.port", str(port)] if port else []
     files = [os.path.abspath(p) for p in (results, catalog) if p]
     return [sys.executable, "-m", "streamlit", "run", APP, *where, "--", *files]
