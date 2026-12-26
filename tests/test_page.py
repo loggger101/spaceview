@@ -1,45 +1,40 @@
-# -*- coding: utf-8 -*-
-"""results_view.py: the page that shows a results file.
+"""The page, opened as Streamlit opens it on files made here, with every package
+of the pipeline out of reach.
 
-    python -m pytest tests
-
-It is opened as Streamlit opens it, on a file made here, with every package of
-the pipeline out of reach.
+    python -m pytest
 """
-import os
+import json
+import logging
 import sys
 
 import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, REPO)
+from spaceview import columns, page
 
-# An archive is opened on a machine that may have none of these.
+# A result is opened on a machine that may have none of these.
 PIPELINE = ("master", "modules", "run_pipeline", "ui_meta", "spacecost", "spacevalue",
-            "spacemission", "samebytes")
+            "spacemission")
 
 
 class Apart:
     """Refuse the pipeline to whatever imports it."""
 
     def find_spec(self, name, path=None, target=None):
+        """No module of that name."""
         if name.split(".")[0] in PIPELINE:
             raise ModuleNotFoundError("out of reach: " + name, name=name)
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def apart(monkeypatch):
-    """Put the pipeline out of reach, what another test loaded included."""
-    for name in list(sys.modules):
-        if name.split(".")[0] in PIPELINE + ("results_view",):
-            monkeypatch.delitem(sys.modules, name)
+    """Put the pipeline out of reach."""
     monkeypatch.setattr(sys, "meta_path", [Apart()] + sys.meta_path)
 
 
 @pytest.fixture
-def results(tmp_path, apart):
+def results(tmp_path):
     """Two bodies, the better of them with no name, as most have none."""
     path = tmp_path / "cell.csv.gz"
     pd.DataFrame({
@@ -48,18 +43,59 @@ def results(tmp_path, apart):
         "gross_value_usd": [1e9, 1e9], "total_cost_usd": [5e9, 9e9],
         "profit_usd": [-4e9, -8e9], "vehicle": ["New Glenn", "Starship"],
         "propellant": ["Iodine", None], "max_payload_kg": [1000.0, None],
+        "semi_major_axis_au": [1.3, 1.458], "rendezvous_apsis": ["perihelion", "aphelion"],
+        "dv_out_m_s": [5000.0, 6000.0],
+        "launch_cost_usd": [1e9, 2e9], "hardware_cost_usd": [3.5e9, 6e9],
+        "mining_rig_cost_usd": [2e9, 3e9], "capsule_cost_usd": [1e9, 2e9],
+        "tank_cost_usd": [5e8, 1e9], "contingency_cost_usd": [5e8, 1e9],
+        "rig_terminal_value_usd": [7e8, 7e8],
     }).to_csv(path, index=False)
     return path
 
 
-def opened(results, catalog=""):
+ORBITS = {"eccentricity": [0.2, 0.223], "inclination_deg": [5.0, 10.8],
+          "longitude_asc_node_deg": [10.0, 304.3], "arg_perihelion_deg": [20.0, 178.9],
+          "orbit_condition_code": [7.0, 0.0], "observation_arc_days": [32.0, 46582.0],
+          "n_observations": [40.0, 9130.0], "spectral_type_source": ["albedo", "source"]}
+
+
+@pytest.fixture
+def small(results):
+    """The same as a small copy: the orbits are in the file itself."""
+    frame = pd.read_csv(results, dtype={"designation": str}).assign(**ORBITS)
+    frame.loc[1, ["launch_cost_usd", "tank_cost_usd"]] = None
+    frame.to_csv(results, index=False)
+    return results
+
+
+@pytest.fixture
+def catalog(tmp_path):
+    """A catalog of the two bodies."""
+    path = tmp_path / "asteroid_catalog.csv"
+    pd.DataFrame({"designation": ["2018 DT", "433"], "semi_major_axis_au": [1.3, 1.458],
+                  **ORBITS}).to_csv(path, index=False)
+    return path
+
+
+def opened(results, catalog="", ok=True):
     """The page as it comes up on `results`."""
     at = AppTest.from_string(
-        "import results_view\nresults_view.page(%r, %r)\n" % (str(results), str(catalog)),
+        "from spaceview.page import page\npage(%r, %r)\n" % (str(results), str(catalog)),
         default_timeout=120)
     at.run()
     assert not at.exception, at.exception
     return at
+
+
+def charts(at):
+    """The charts that were drawn, as Vega-Lite is told them."""
+    return [json.loads(c.proto.spec) for kind in ("vega_lite_chart", "arrow_vega_lite_chart")
+            for c in at.get(kind)]
+
+
+def said(at):
+    """Every caption and heading, as one text."""
+    return " ".join(m.value for m in list(at.caption) + list(at.markdown))
 
 
 def test_it_opens_a_compressed_archive_without_the_pipeline(results):
@@ -80,20 +116,95 @@ def test_a_column_the_file_lacks_reads_as_absent(results):
     frame = pd.read_csv(results, dtype={"designation": str})
     frame[["designation", "gross_value_usd", "total_cost_usd"]].to_csv(results, index=False)
     at = opened(results)
-    said = [m.value for m in at.metric] + [m.value for m in at.markdown]
-    assert not [text for text in said if "nan" in str(text).split()]
+    text = [m.value for m in at.metric] + [m.value for m in at.markdown]
+    assert not [t for t in text if "nan" in str(t).split()]
 
 
-@pytest.mark.parametrize("make, said", [
+@pytest.mark.parametrize("make, words", [
     (lambda p: p.unlink(), "No profitability catalog"),
     (lambda p: pd.DataFrame({"designation": []}).to_csv(p, index=False), "empty")])
-def test_a_file_with_nothing_in_it_says_so(results, make, said):
+def test_a_file_with_nothing_in_it_says_so(results, make, words):
     make(results)
     at = opened(results)
-    assert said in " ".join(m.value for m in list(at.info) + list(at.warning))
+    assert words in " ".join(m.value for m in list(at.info) + list(at.warning))
 
 
-def test_mars_is_drawn_where_the_model_flies_to():
-    import master
-    import results_view
-    assert results_view.A_MARS_AU == master.A_MARS_AU
+def test_the_cost_lines_add_up_to_the_total(results):
+    """Hardware is the sum of its parts and the rig's cost is less its resale: with
+    either as a line of its own, the shares come to more than the whole."""
+    row = page.load_results(str(results), 0.0).iloc[0]
+    lines = page._cost_lines(row)
+    assert lines["usd"].sum() == pytest.approx(row["total_cost_usd"])
+    assert lines["share"].sum() == pytest.approx(1.0)
+    assert "Not broken out here" not in set(lines["line"])
+    assert dict(zip(lines["line"], lines["share"]))["Propellant tanks"] == pytest.approx(0.1)
+
+
+def test_a_cost_the_lines_leave_out_is_a_line_of_its_own(results):
+    row = page.load_results(str(results), 0.0).iloc[0].drop("tank_cost_usd")
+    lines = page._cost_lines(row)
+    assert dict(zip(lines["line"], lines["usd"]))["Not broken out here"] == pytest.approx(5e8)
+    assert lines["share"].sum() == pytest.approx(1.0)
+
+
+def test_the_orbit_comes_from_the_catalog(results, catalog):
+    without, with_one = opened(results), opened(results, catalog)
+    assert "needs the Stage 1 catalog" in said(without)
+    assert "Where it is" in said(with_one)
+    orbits = [c for c in charts(with_one) if "Edge" in str(c) or "ecliptic" in str(c)]
+    assert len(orbits) == 2 and len(charts(with_one)) == len(charts(without)) + 2
+    # Square, or a circle is drawn as an oval.
+    assert all(c["width"] == c["height"] and c["autosize"] in ("pad", {"type": "pad"})
+               for c in orbits)
+    assert "Catalog provenance: 50%" in with_one.expander[0].label
+
+
+def test_a_small_copy_needs_no_catalog(small):
+    at = opened(small)
+    assert "Where it is" in said(at)
+    assert {m.label: m.value for m in at.metric}["Observation arc"] == "32 days"
+    assert "The bodies in this file: 50%" in at.expander[0].label
+    assert "terms of the best 1 only" in said(at)
+
+
+def test_a_whole_file_is_not_called_a_small_copy(results):
+    assert "small copy" not in said(opened(results))
+
+
+def test_streamlit_has_nothing_to_complain_of(small, caplog):
+    """It logs a deprecated setting each time one is used, and then drops it."""
+    with caplog.at_level(logging.WARNING):
+        opened(small)
+    old = [r.getMessage() for r in caplog.records if "removed" in r.getMessage()
+           or "deprecat" in r.getMessage().lower()]
+    assert not old
+
+
+def test_the_table_lists_no_more_than_a_small_copy_fills():
+    """Its limit is typed in two files, and a small copy blanks what is past it."""
+    import inspect
+
+    from spaceview import small
+    assert "max_value=%s," % format(small.BEST, "_") in inspect.getsource(page._render_table)
+
+
+def test_every_column_the_page_names_is_listed():
+    """A column read here and listed nowhere would be missing from a small copy."""
+    import re
+    listed = {*columns.TABLE, *columns.DETAIL, *columns.FROM_CATALOG, *columns.PROVENANCE}
+    with open(page.__file__, encoding="utf-8") as fh:
+        text = fh.read()
+    named = set(re.findall(r'(?:_cell\(row, |row\.get\(|best\.get\(|row\[|view\[|ranked\[)'
+                           r'["\']([a-z_]+)["\']', text))
+    assert len(named) > 15 and named <= listed, named - listed
+
+
+def test_every_chart_says_how_wide_it_is():
+    """Streamlit's own default has changed once, and drew the orbits as ovals."""
+    import ast
+    with open(page.__file__, encoding="utf-8") as fh:
+        calls = [n for n in ast.walk(ast.parse(fh.read())) if isinstance(n, ast.Call)
+                 and getattr(n.func, "attr", "") in ("altair_chart", "dataframe")]
+    widths = [{k.arg: getattr(k.value, "value", None) for k in n.keywords}.get("width")
+              for n in calls]
+    assert widths.count("content") == 2 and widths.count("stretch") == len(widths) - 2 > 5

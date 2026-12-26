@@ -1,19 +1,9 @@
-# -*- coding: utf-8 -*-
 """Classical orbital elements to heliocentric state vectors, numpy only.
 
-`results_view.py`'s orbit diagram draws each body's ellipse with `elements_to_state`,
-which is all this file carries.  It is adapted from skyfield (MIT, Brandon
-Rhodes), `skyfield/keplerlib.py`; the copyright and permission notices, and
-what was changed, are in the repo-root CITATIONS.md, which is the single
-authority for attribution here.
-
-The Kepler solver, the propagator and the Izzo (2015) Lambert solver that
-used to sit beside it belong to the starred-repo audit, whose
-`probe_lambert.py` is their one caller, and live in its copy of this file
-(https://github.com/loggger101/starred-repos).  Nothing here calls them.
-
-No dependency beyond numpy.  Nothing here imports master or touches
-`asteroid_pipeline/`.
+The orbit diagram draws each body's ellipse with `elements_to_state`, which is
+all this file carries.  It is adapted from skyfield (MIT, Brandon Rhodes),
+`skyfield/keplerlib.py`; the copyright and permission notices, and what was
+changed, are in NOTICE.
 """
 
 import numpy as np

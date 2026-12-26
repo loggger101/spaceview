@@ -1,0 +1,53 @@
+[build-system]
+# 77 is the first setuptools that reads PEP 639's `license = "MIT"` string and
+# `license-files`.
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spaceview"
+dynamic = ["version"]
+description = "Opens a results file of the economicspace asteroid-mining model in the browser: every body ranked, charted, and one at a time with its costs, masses and orbit."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Logan M Edwards" }]
+keywords = ["asteroid-mining", "streamlit", "dashboard", "results-viewer", "orbits"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
+# 1.51 is the first Streamlit whose charts take `width="stretch"`, which replaced
+# the `use_container_width` it is removing.
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "streamlit>=1.51,<2",
+]
+
+[project.optional-dependencies]
+# samebytes is the house-rule checks tests/test_rules.py calls.  CI's hooks job
+# pins it again; tests/test_rules.py holds the two together.
+test = ["pytest>=7.0", "samebytes @ git+https://github.com/loggger101/samebytes@v0.6.0"]
+
+[project.urls]
+Repository = "https://github.com/loggger101/spaceview"
+Issues = "https://github.com/loggger101/spaceview/issues"
+Changelog = "https://github.com/loggger101/spaceview/blob/main/CHANGELOG.md"
+
+[project.scripts]
+spaceview = "spaceview.__main__:main"
+
+[tool.setuptools]
+packages = ["spaceview"]
+
+[tool.setuptools.dynamic]
+version = { attr = "spaceview.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

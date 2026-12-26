@@ -1,10 +1,8 @@
 # -*- coding: utf-8 -*-
-"""The dashboard's Results page: a results file ranked, charted and drilled into.
+"""The page: a results file ranked, charted and drilled into.
 
-`ui.py` draws it for the run on disk.  On its own it opens any results file, a
-full run's archive included, compressed or not:
-
-    py -m streamlit run results_view.py -- PATH.csv.gz [CATALOG.csv]
+economicspace's dashboard draws it for the run on disk, by calling `page`, and
+`python -m spaceview` opens any file on its own.
 
 It is given its paths and imports nothing of the pipeline, so it reads a file
 wherever the file is, whatever release wrote it.  A column the file lacks reads
@@ -15,17 +13,20 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from typing import Any, Dict, Iterable, Optional, Tuple
 
 import pandas as pd
 import streamlit as st
 
+from spaceview import orbital
+from spaceview.columns import (CLASS_SOURCE, COMPOSITION, COST_LEDGER, DETAIL,
+                               MASS_CASCADE, MODEL_TERMS, ORBIT_ELEMENTS, ORBIT_QUALITY,
+                               TABLE)
+
 NA = "n/a"
 
 # The radius the model flies to Mars at, spacemission's `A_MARS_AU`.  Typed
-# because this page runs without it; tests/test_results_view.py holds the two
-# together.
+# because this page runs without it; economicspace's tests hold the two together.
 A_MARS_AU = 1.523_679
 
 
@@ -57,15 +58,19 @@ def _taxonomy_counts(path: str, mtime: float) -> Dict[str, int]:
     """`spectral_type_source` value counts from the catalog, for the provenance panel.
 
     Reads ONE column of a file that runs to gigabytes, which is what makes this
-    cheap enough to do on every page render. `mtime` is a cache-key argument as
-    in `_read_name_column`.
+    cheap enough to do on every page render. `mtime` is a cache key, and is not
+    read here.
     """
     try:
-        col = pd.read_csv(path, usecols=["spectral_type_source"], low_memory=False)
+        col = pd.read_csv(path, usecols=[CLASS_SOURCE], low_memory=False)
     except Exception:
         return {}
-    return (col["spectral_type_source"].fillna("unknown").astype(str)
-            .value_counts().to_dict())
+    return _counted(col[CLASS_SOURCE])
+
+
+def _counted(sources: pd.Series) -> Dict[str, int]:
+    """How many bodies each source of a class typed."""
+    return sources.fillna("unknown").astype(str).value_counts().to_dict()
 
 
 # `spectral_type_source` labels that rest on a PUBLISHED class.  Everything
@@ -79,7 +84,7 @@ def _taxonomy_counts(path: str, mtime: float) -> Dict[str, int]:
 _TAXONOMY_MEASURED = ("source", "tholen")
 
 
-def render_provenance(catalog: str) -> None:
+def render_provenance(catalog: str, df: pd.DataFrame) -> None:
     """How much of this catalog's taxonomy was MEASURED rather than inferred.
 
     Most of it is inferred, on every full catalog: a spectrum exists for about
@@ -89,22 +94,28 @@ def render_provenance(catalog: str) -> None:
     that failed soft and inflated the catalog with guesses, is the catalog
     builder's to raise now: an AsteroidCatalog release that lost a source is
     refused before it is published, and Stage 1 installs nothing else.
+
+    Read from the catalog when there is one, whole; else from the file, when it
+    is a small copy, which carries it for the bodies the run priced.
     """
-    if not os.path.exists(catalog):
+    if os.path.exists(catalog):
+        counts, where = _taxonomy_counts(catalog, os.path.getmtime(catalog)), "Catalog provenance"
+    elif CLASS_SOURCE in df.columns:
+        counts, where = _counted(df[CLASS_SOURCE]), "The bodies in this file"
+    else:
         return
-    counts = _taxonomy_counts(catalog, os.path.getmtime(catalog))
     if not counts:
         return
 
     total = sum(counts.values()) or 1
     measured = sum(counts.get(k, 0) for k in _TAXONOMY_MEASURED) / total
 
-    with st.expander(f"Catalog provenance: {measured:.0%} of taxonomy "
+    with st.expander(f"{where}: {measured:.0%} of taxonomy "
                      f"measured, {1 - measured:.0%} inferred"):
         st.dataframe(
             pd.DataFrame(sorted(counts.items(), key=lambda kv: -kv[1]),
                          columns=["spectral_type_source", "asteroids"]),
-            use_container_width=True, hide_index=True,
+            width="stretch", hide_index=True,
         )
         st.caption(
             "`source` and `tholen` rest on a spectrum. `albedo` and "
@@ -116,22 +127,6 @@ def render_provenance(catalog: str) -> None:
             "Filter on `spectral_type_source` before treating a class as a "
             "measurement."
         )
-
-
-HEADLINE_COLUMNS = [
-    "designation", "name", "spectral_type", "cost_revenue_ratio",
-    "concentration_ratio", "beneficiation", "vehicle", "propellant",
-    "delivery_arch", "aerocapture_return", "isru_return", "rendezvous_apsis",
-    "max_payload_kg", "gross_value_usd", "total_cost_usd", "profit_usd",
-    "mission_duration_yr", "dv_out_m_s", "dv_ret_m_s", "diameter_km",
-    "semi_major_axis_au", "is_neo", "viable",
-    # Present only in a catalog built by Stage 1 v1.2.0 or later, and dropped
-    # silently by `_render_table` when they are not. Listed here rather than
-    # left to the "119 more available" expander because how well an orbit is
-    # known is a property of the RANKING, not a detail of one row: the top of
-    # this table is 3.1x enriched in bodies whose orbits are provisional.
-    "orbit_condition_code", "observation_arc_days", "n_observations",
-]
 
 
 def render_results(df: pd.DataFrame, catalog: str) -> None:
@@ -192,6 +187,14 @@ def _search_mask(view: pd.DataFrame, needle: str) -> pd.Series:
     return mask
 
 
+def _small_copy_note(ranked: pd.DataFrame) -> str:
+    """What a small copy (`spaceview.small`) leaves blank, or nothing for a whole file."""
+    if not {CLASS_SOURCE, DETAIL[0]} <= set(ranked.columns):
+        return ""
+    return (f" This is a small copy: every body is in it, with the costs, masses and "
+            f"model terms of the best {int(ranked[DETAIL[0]].notna().sum()):,} only.")
+
+
 def _render_table(ranked: pd.DataFrame) -> None:
     """The ranked results table, with the spectral-type, search and top-N filters.
 
@@ -222,7 +225,9 @@ def _render_table(ranked: pd.DataFrame) -> None:
     if search.strip():
         view = view[_search_mask(view, search.strip().lower())]
 
-    headline = [c for c in HEADLINE_COLUMNS if c in view.columns]
+    # Whatever a file lacks is left out: a catalog from before the orbit-quality
+    # columns gives a table without them.
+    headline = [c for c in TABLE + ORBIT_QUALITY if c in view.columns]
     extra = [c for c in view.columns if c not in headline]
     with st.expander(f"Columns  ({len(headline)} shown, {len(extra)} more available)"):
         chosen = st.multiselect("Displayed columns", headline + extra,
@@ -230,7 +235,7 @@ def _render_table(ranked: pd.DataFrame) -> None:
     cols = chosen or headline
 
     st.dataframe(
-        view[cols].head(top_n), use_container_width=True, hide_index=True,
+        view[cols].head(top_n), width="stretch", hide_index=True,
         column_config={
             "cost_revenue_ratio": st.column_config.NumberColumn(
                 "cost/rev", format="%.2f×",
@@ -242,7 +247,8 @@ def _render_table(ranked: pd.DataFrame) -> None:
             "concentration_ratio": st.column_config.NumberColumn("conc", format="%.1f×"),
         },
     )
-    st.caption(f"{len(view):,} rows match, showing {min(top_n, len(view)):,}.")
+    st.caption(f"{len(view):,} rows match, showing {min(top_n, len(view)):,}."
+               + _small_copy_note(ranked))
     st.download_button(
         "⬇️  Download filtered rows as CSV",
         view[cols].to_csv(index=False).encode("utf-8"),
@@ -295,7 +301,7 @@ def _render_charts(ranked: pd.DataFrame) -> None:
                                      "propellant", "max_payload_kg")
                          if c in view.columns],
             ).interactive().properties(height=380),
-            use_container_width=True,
+            width="stretch",
         )
 
     left, right = st.columns(2)
@@ -324,7 +330,7 @@ def _render_charts(ranked: pd.DataFrame) -> None:
                     size=alt.Size("count:Q", title="targets"),
                     tooltip=["type", "best", "count"],
                 ).properties(height=340),
-                use_container_width=True,
+                width="stretch",
             )
             st.caption(
                 "One dot per spectral type at its best target. The dot is "
@@ -356,67 +362,8 @@ def _render_charts(ranked: pd.DataFrame) -> None:
                     color=alt.Color("choice:N", title="choice"),
                     tooltip=["axis", "choice", "n"],
                 ).properties(height=340),
-                use_container_width=True,
+                width="stretch",
             )
-
-
-_COST_LEDGER = [
-    ("launch_cost_usd", "Launch"),
-    ("outbound_prop_cost_usd", "Outbound propellant"),
-    ("return_prop_cost_usd", "Return propellant"),
-    ("hardware_cost_usd", "Spacecraft hardware"),
-    ("mining_rig_cost_usd", "Mining rig (amortised)"),
-    ("capsule_cost_usd", "Return capsule"),
-    ("power_system_cost_usd", "Power system"),
-    ("ep_system_cost_usd", "Electric propulsion stage"),
-    ("heat_shield_cost_usd", "Heat shield"),
-    ("recovery_cost_usd", "Recovery"),
-    ("ops_cost_usd", "Operations"),
-    ("liability_cost_usd", "Liability"),
-    ("licensing_cost_usd", "Licensing"),
-    ("launch_insurance_cost_usd", "Launch insurance"),
-    ("nre_cost_usd", "NRE"),
-    ("autonomy_nre_cost_usd", "Autonomy NRE"),
-    ("contingency_cost_usd", "Contingency"),
-    ("rig_terminal_value_usd", "Rig terminal value (credit)"),
-]
-
-_MASS_CASCADE = [
-    ("m_launch_kg", "Launch mass"),
-    ("m_outbound_prop_kg", "Outbound propellant"),
-    ("m_at_asteroid_kg", "Mass at asteroid"),
-    ("hardware_total_kg", "Hardware total"),
-    ("power_system_kg", "Power system"),
-    ("ep_system_kg", "Electric propulsion system"),
-    ("m_return_prop_kg", "Return propellant"),
-    ("m_dry_return_kg", "Return vehicle dry"),
-    ("tps_mass_kg", "Thermal protection"),
-    ("max_payload_kg", "Payload delivered"),
-]
-
-_MODEL_TERMS = [
-    # v1.21.0 keeps these three apart on purpose: the first is a PRICE
-    # multiplier and moves only under `market_model = "elasticity"`, the second
-    # is the share of the load that cleared a quantity ceiling under
-    # `capacity_cap`, and the third is the payload capacity that earned
-    # nothing. One column meaning two things by mode is the ambiguity the
-    # model's own comments warn about.
-    ("saturation_multiplier", "Market saturation multiplier (price)"),
-    ("market_clearing_fraction", "Market clearing fraction (quantity)"),
-    ("unsold_payload_kg", "Payload that earned nothing (kg)"),
-    ("surplus_payload_kg", "Payload sold past a ceiling, at a discount (kg)"),
-    ("p_success", "Overall mission reliability"),
-    ("p_mining", "Mining reliability (programme mean)"),
-    ("learning_curve_factor", "Learning curve factor"),
-    ("boiloff_factor", "Cryogenic boil-off factor"),
-    ("wacc_multiplier", "WACC multiplier (weighted)"),
-    ("missions_sharing_rig", "Missions sharing the rig"),
-    ("synodic_period_yr", "Synodic period (yr)"),
-    ("launch_window_wait_yr", "Launch-window wait (yr)"),
-    ("water_liberated_kg", "Water liberated (kg)"),
-    ("ep_power_w", "EP power (W)"),
-    ("processing_power_w", "Processing power (W)"),
-]
 
 
 def _cell(row: pd.Series, key: str, default: Any = None) -> Any:
@@ -435,6 +382,23 @@ def _body_name(row: pd.Series) -> str:
     return str(_cell(row, "name") or _cell(row, "designation") or NA)
 
 
+def _cost_lines(row: pd.Series) -> pd.DataFrame:
+    """The cost of one mission, each line once, adding up to its total.
+
+    What the lines do not account for is a line of its own: the cost of capital,
+    when the run charged it, or a cost an older file does not break out.
+    """
+    lines = [(label, float(_cell(row, key, 0.0)))
+             for key, label in COST_LEDGER if key in row.index]
+    total = float(_cell(row, "total_cost_usd", 0.0))
+    rest = total - sum(usd for _, usd in lines)
+    if abs(rest) > 1e-6 * abs(total):
+        lines.append(("Not broken out here", rest))
+    frame = pd.DataFrame([line for line in lines if line[1]], columns=["line", "usd"])
+    frame["share"] = frame["usd"] / (total or 1.0)
+    return frame.sort_values("usd", key=abs, ascending=False)
+
+
 def _numeric_table(row: pd.Series, fields: Iterable[Tuple[str, str]],
                    columns: Tuple[str, str], fmt: str) -> None:
     """Two-column table of labelled numbers pulled off one result row."""
@@ -442,51 +406,9 @@ def _numeric_table(row: pd.Series, fields: Iterable[Tuple[str, str]],
             for key, label in fields if key in row.index]
     st.dataframe(
         pd.DataFrame(data, columns=list(columns)),
-        use_container_width=True, hide_index=True,
+        width="stretch", hide_index=True,
         column_config={columns[1]: st.column_config.NumberColumn(format=fmt)},
     )
-
-
-# The elements a picture of an orbit needs. Stage 4 carries only
-# `semi_major_axis_au` through to the profitability catalog, so the rest are
-# read back out of the Stage 1 catalog on demand.
-_ELEMENT_COLUMNS = ["designation", "semi_major_axis_au", "eccentricity",
-                    "inclination_deg", "longitude_asc_node_deg",
-                    "arg_perihelion_deg"]
-
-# HOW WELL THE ORBIT ABOVE IS KNOWN, which catalog v1.2.0 added and which no
-# catalog built before it carries. Optional for exactly that reason: a catalog
-# CSV written by an older Stage 1 has none of these columns, and naming a
-# missing column in `usecols` is a ValueError rather than a NaN.
-#
-# It earns a panel of its own because of what the starred-repos audit found:
-# the top 30 of this ranking runs 43.3% at condition code 5 or worse against
-# 13.9% of the population, a 3.1x enrichment at p = 8.3e-05, and the effect
-# disappears further down the ranking. Selecting the extreme of a ranking
-# derived from noisy elements preferentially selects the bodies whose fit
-# errors flatter them, so a rank-1 result with U = 7 is a different kind of
-# claim from a rank-1 result with U = 0.
-_ORBIT_QUALITY_COLUMNS = ["orbit_condition_code", "observation_arc_days",
-                          "n_observations"]
-
-
-@st.cache_resource(show_spinner=False)
-def orbital_module():
-    """`orbital.py` beside this file, or None if it cannot be imported.
-
-    Imported rather than restated, because that file already carries an
-    `elements_to_state` adapted from skyfield with the attribution recorded in
-    CITATIONS.md. A second copy of the same rotation
-    would be one more thing to keep in step, and the ATTRIBUTION would be on
-    the copy nobody reads. It sat in `research/starred-repos/` until that
-    audit became its own repository, and is found by name, with this
-    file's directory on `sys.path`.
-    """
-    try:
-        import orbital                               # noqa: PLC0415
-        return orbital
-    except Exception:
-        return None
 
 
 @st.cache_data(show_spinner="Reading orbital elements ...")
@@ -496,26 +418,25 @@ def orbit_elements(path: str, mtime: float,
 
     Six columns of the catalog CSV take seconds to read, so it is filtered to the
     bodies actually on screen and cached on the file's mtime. `mtime` is a
-    cache key and is not read in the body, as in `_read_name_column`.
+    cache key and is not read in the body.
     """
     try:
         # The header first, because `usecols` raises on a column the file does
         # not have, and the orbit-quality trio only exists in a catalog built
         # by Stage 1 v1.2.0 or later.
         available = set(pd.read_csv(path, nrows=0).columns)
-        wanted_cols = [c for c in _ELEMENT_COLUMNS + _ORBIT_QUALITY_COLUMNS
-                       if c in available]
-        if not set(_ELEMENT_COLUMNS) <= available:
-            return pd.DataFrame(columns=_ELEMENT_COLUMNS)
+        wanted_cols = [c for c in ORBIT_ELEMENTS + ORBIT_QUALITY if c in available]
+        if not set(ORBIT_ELEMENTS) <= available:
+            return pd.DataFrame(columns=ORBIT_ELEMENTS)
         df = pd.read_csv(path, usecols=wanted_cols, low_memory=False,
                          dtype={"designation": str})
     except Exception:
-        return pd.DataFrame(columns=_ELEMENT_COLUMNS)
+        return pd.DataFrame(columns=ORBIT_ELEMENTS)
     wanted = df["designation"].isin(set(designations))
     return df.loc[wanted].drop_duplicates("designation").reset_index(drop=True)
 
 
-def _ellipse(orbital, a_au: float, e: float, i_deg: float,
+def _ellipse(a_au: float, e: float, i_deg: float,
              raan_deg: float, argp_deg: float, label: str) -> pd.DataFrame:
     """One closed orbit as 361 ecliptic points, in AU.
 
@@ -562,8 +483,7 @@ def _render_orbit_quality(e_row: pd.Series) -> None:
             "This catalog carries no orbit-quality columns, so how well the "
             "elements above are known is unknown. Stage 1 v1.2.0 added "
             "`orbit_condition_code`, `observation_arc_days` and "
-            "`n_observations`; a catalog built before it, like the one on "
-            "disk here, predates them."
+            "`n_observations`; a catalog built before it has none of them."
         )
         return
 
@@ -571,10 +491,8 @@ def _render_orbit_quality(e_row: pd.Series) -> None:
         """One orbit-quality field as a float, or None if it is not one.
 
         Stage 1 coerces all three to numeric, so a non-numeric MPC code arrives
-        as NaN and `pd.isna` is enough. Read defensively anyway: no catalog on
-        this machine has these columns yet, so this branch has never run
-        against real data, and a drilldown that raises is a worse answer than
-        one that says it does not know.
+        as NaN and `pd.isna` is enough. Read defensively anyway: a drilldown
+        that raises is a worse answer than one that says it does not know.
         """
         value = e_row.get(key)
         try:
@@ -625,36 +543,34 @@ def _render_orbit(row: pd.Series, catalog: str) -> None:
     where Earth's orbit is the unit circle. A truer ellipse for either would
     make the picture disagree with the numbers beside it.
     """
-    orbital = orbital_module()
-    if orbital is None:
-        return
-
     designation = str(_cell(row, "designation", "") or "")
     if not designation:
         return
 
-    if not os.path.exists(catalog):
+    if set(ORBIT_ELEMENTS) <= set(row.index):        # a small copy has its own
+        e_row = row
+    elif not os.path.exists(catalog):
         st.caption("The orbit diagram needs the Stage 1 catalog, which is not "
                    "on disk. Everything above comes from the Stage 4 output.")
         return
-
-    elements = orbit_elements(catalog, os.path.getmtime(catalog), (designation,))
-    if elements.empty:
-        st.caption(f"`{designation}` is not in the Stage 1 catalog on disk, so "
-                   "there are no elements to draw. That happens when the "
-                   "profitability catalog came from a different run.")
-        return
+    else:
+        elements = orbit_elements(catalog, os.path.getmtime(catalog), (designation,))
+        if elements.empty:
+            st.caption(f"`{designation}` is not in the Stage 1 catalog on disk, so "
+                       "there are no elements to draw. That happens when the "
+                       "profitability catalog came from a different run.")
+            return
+        e_row = elements.iloc[0]
 
     import altair as alt                             # noqa: PLC0415
-    e_row = elements.iloc[0]
     a_au = float(e_row["semi_major_axis_au"])
     ecc = float(e_row["eccentricity"])
     inc = float(e_row["inclination_deg"])
 
     orbits = pd.concat([
-        _ellipse(orbital, 1.0, 0.0, 0.0, 0.0, 0.0, "Earth"),
-        _ellipse(orbital, A_MARS_AU, 0.0, 0.0, 0.0, 0.0, "Mars"),
-        _ellipse(orbital, a_au, ecc, inc,
+        _ellipse(1.0, 0.0, 0.0, 0.0, 0.0, "Earth"),
+        _ellipse(A_MARS_AU, 0.0, 0.0, 0.0, 0.0, "Mars"),
+        _ellipse(a_au, ecc, inc,
                  float(e_row["longitude_asc_node_deg"]),
                  float(e_row["arg_perihelion_deg"]), designation),
     ], ignore_index=True)
@@ -718,19 +634,21 @@ def _render_orbit(row: pd.Series, catalog: str) -> None:
         # "Earth", "Mars" and the designation were all off-domain, drew with no
         # colour at all, and the chart rendered as a sun and two diamonds with
         # the orbits invisible and no error anywhere.
-        return (line + sun + apsides).resolve_scale(
-            color="independent").properties(width=330, height=330, title=title)
+        # `autosize="pad"` makes 330 the plot's own side.  Streamlit's is "fit",
+        # which takes the legend and the axis labels out of it, unequally.
+        return (line + sun + apsides).resolve_scale(color="independent").properties(
+            width=330, height=330, title=title, autosize="pad")
 
     st.markdown("#### Where it is")
     left_panel, right_panel = st.columns(2)
-    # Explicit equal width and height on a SHARED domain, rather than
-    # use_container_width: an orbit drawn on unequal axes is a picture of a
-    # different orbit, and the edge-on panel is legible at all only because it
-    # shares the top-down panel's scale.
+    # Explicit equal width and height on a SHARED domain, and `width="content"`,
+    # since a chart is stretched to its column unless told not to be: an orbit
+    # drawn on unequal axes is a picture of a different orbit, and the edge-on
+    # panel is legible at all only because it shares the top-down one's scale.
     with left_panel:
-        st.altair_chart(_plane("x", "y", "Looking down on the ecliptic"))
+        st.altair_chart(_plane("x", "y", "Looking down on the ecliptic"), width="content")
     with right_panel:
-        st.altair_chart(_plane("x", "z", "Edge on: the inclination"))
+        st.altair_chart(_plane("x", "z", "Edge on: the inclination"), width="content")
 
     st.caption(
         f"**a** {a_au:,.3f} AU  |  **e** {ecc:,.4f}  |  **i** {inc:,.2f} deg  "
@@ -804,7 +722,7 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
                 ("Δv out / return", f"{_cell(row, 'dv_out_m_s', 0):,.0f} / "
                                     f"{_cell(row, 'dv_ret_m_s', 0):,.0f} m/s"),
             ], columns=["", "value"]),
-            use_container_width=True, hide_index=True,
+            width="stretch", hide_index=True,
         )
 
         st.markdown("#### Payload mix")
@@ -815,7 +733,7 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
                 if part:
                     phase, _, mass = part.rpartition(" ")
                     rows.append({"phase": phase, "mass": mass})
-            st.dataframe(pd.DataFrame(rows), use_container_width=True,
+            st.dataframe(pd.DataFrame(rows), width="stretch",
                          hide_index=True)
             st.caption(
                 f"Dominant phase: **{_cell(row, 'payload_dominant_phase', NA)}** "
@@ -828,35 +746,25 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
 
         st.markdown("#### Composition")
         _numeric_table(
-            row, [(k, k.replace("comp_", "").replace("_", " "))
-                  for k in ("comp_metal_fraction", "comp_silicate_fraction",
-                            "comp_carbon_fraction", "comp_ice_fraction",
-                            "comp_pgm_enrichment")],
-            ("fraction", "value"), "%.4g")
+            row, COMPOSITION, ("fraction", "value"), "%.4g")
         st.caption("Composition fractions sum to less than 1.0. The "
                    "residual is valued at a bulk-silicate floor, not zero.")
 
     with right:
         st.markdown("#### Cost ledger")
-        ledger = [(label, float(_cell(row, key, 0.0)))
-                  for key, label in _COST_LEDGER if key in row.index]
-        ledger_df = pd.DataFrame([lv for lv in ledger if abs(lv[1]) > 0],
-                                 columns=["line", "usd"])
-        total = float(_cell(row, "total_cost_usd", 0.0)) or 1.0
-        ledger_df["share"] = ledger_df["usd"] / total
         st.dataframe(
-            ledger_df.sort_values("usd", key=abs, ascending=False),
-            use_container_width=True, hide_index=True,
+            _cost_lines(row), width="stretch", hide_index=True,
             column_config={
                 "usd": st.column_config.NumberColumn("USD", format="$%.4g"),
                 "share": st.column_config.ProgressColumn(
-                    "share of total", format="%.1f%%",
+                    "share of total", format="percent",
                     min_value=0.0, max_value=1.0),
             },
         )
+        st.caption("Each cost once, so the lines add up to the total.")
 
         st.markdown("#### Mass cascade")
-        _numeric_table(row, _MASS_CASCADE, ("component", "kg"), "%.1f")
+        _numeric_table(row, MASS_CASCADE, ("component", "kg"), "%.1f")
         st.caption(
             "Every kilogram here should have a line in the ledger opposite. A "
             "mass that flies free is this codebase's signature bug: it is how "
@@ -864,7 +772,7 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
         )
 
         st.markdown("#### Model terms")
-        _numeric_table(row, _MODEL_TERMS, ("term", "value"), "%.4g")
+        _numeric_table(row, MODEL_TERMS, ("term", "value"), "%.4g")
 
     st.divider()
     _render_orbit(row, catalog)
@@ -872,7 +780,7 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
     with st.expander("Every column for this row"):
         st.dataframe(
             pd.DataFrame({"field": row.index, "value": row.astype(str).values}),
-            use_container_width=True, hide_index=True, height=420,
+            width="stretch", hide_index=True, height=420,
         )
 
 
@@ -883,8 +791,9 @@ def page(results: str, catalog: str, run_record: Optional[str] = None,
     Reads the file rather than holding the last run's frame in memory, so the
     page is the same whether the run happened in this session or last week.
     `catalog` is the Stage 1 catalog, for the orbit and the provenance panel,
-    which are left out without it.  `run_record` is what the dashboard writes
-    beside a run.  `token` changes when the file does; its date, by default.
+    which are left out without it unless the file is a small copy, with its own.
+    `run_record` is what the dashboard writes beside a run.  `token` changes when
+    the file does; its date, by default.
     """
     if not os.path.exists(results):
         st.info("No profitability catalog yet. Pick your stages in the sidebar "
@@ -910,21 +819,5 @@ def page(results: str, catalog: str, run_record: Optional[str] = None,
             st.markdown("**Config changed from the loaded defaults:**")
             st.code("\n".join(changes) if changes else "(none)", language="text")
 
-    render_provenance(catalog)
+    render_provenance(catalog, df)
     render_results(df, catalog)
-
-
-def _standalone(argv) -> None:
-    """The page on its own, for the file named on the command line."""
-    st.set_page_config(page_title="Asteroid results", page_icon="🪐", layout="wide")
-    if not argv:
-        st.info("Name a results file: "
-                "`streamlit run results_view.py -- PATH.csv.gz [CATALOG.csv]`")
-        return
-    st.title(os.path.basename(argv[0]))
-    beside = os.path.join(os.path.dirname(os.path.abspath(argv[0])), "asteroid_catalog.csv")
-    page(argv[0], argv[1] if len(argv) > 1 else beside)
-
-
-if __name__ == "__main__":
-    _standalone(sys.argv[1:])
