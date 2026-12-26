@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.1 (2026-12-26)
+
+- **The first use of Streamlit on a computer no longer stops at a question.** It asked
+  in the terminal for an email address, and opened nothing until it was answered.
+
 ## v0.1.0 (2026-12-26)
 
 First release: the Results page of economicspace's dashboard (`results_view.py`

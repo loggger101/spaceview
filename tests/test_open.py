@@ -1,7 +1,11 @@
 """`python -m spaceview FILE`: what it starts, and the page it comes up with."""
 import os
+import socket
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 
 import pandas as pd
 import pytest
@@ -32,8 +36,34 @@ def test_it_starts_streamlit_on_the_file(results, monkeypatch):
     monkeypatch.setattr(opener.subprocess, "call", lambda cmd: ran.append(cmd) or 0)
     assert opener.main([results, "--port", "8600"]) == 0
     assert ran[0][1:5] == ["-m", "streamlit", "run", opener.APP]
-    assert ran[0][5:] == ["--server.address", "localhost", "--server.port", "8600", "--",
-                          os.path.abspath(results)]
+    assert ran[0][5:7] == ["--server.address", "localhost"]
+    assert ran[0][-4:] == ["--server.port", "8600", "--", os.path.abspath(results)]
+
+
+def test_it_opens_on_a_computer_that_never_ran_streamlit(results, tmp_path):
+    """Streamlit's first run asks for an email address, and waits for it."""
+    with socket.socket() as free:
+        free.bind(("localhost", 0))
+        port = free.getsockname()[1]
+    new = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path),
+           "BROWSER": '"%s" -c pass %%s' % sys.executable.replace("\\", "/")}
+    log = tmp_path / "log.txt"
+    with open(log, "wb") as out:
+        server = subprocess.Popen(opener.command(results, port=port), env={**os.environ, **new},
+                                  stdin=subprocess.DEVNULL, stdout=out, stderr=out)
+    try:
+        for _ in range(120):
+            assert server.poll() is None, log.read_text(encoding="utf-8", errors="replace")
+            try:
+                assert urllib.request.urlopen("http://localhost:%d" % port).status == 200
+                break
+            except urllib.error.URLError:
+                time.sleep(0.5)
+        else:
+            pytest.fail("nothing answered: " + log.read_text(encoding="utf-8", errors="replace"))
+    finally:
+        server.kill()
+        server.wait()
 
 
 def test_a_file_that_is_not_there_is_named(capsys):
