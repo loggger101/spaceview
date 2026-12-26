@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.2 (2026-12-26)
+
+- **The two orbit charts no longer lie over each other in a narrow window.** Each has
+  a fixed size, which its half of the page can be smaller than; they go one under the
+  other when there is no room side by side.
+
 ## v0.1.1 (2026-12-26)
 
 - **The first use of Streamlit on a computer no longer stops at a question.** It asked

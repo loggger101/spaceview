@@ -640,20 +640,20 @@ def _render_orbit(row: pd.Series, catalog: str) -> None:
             width=330, height=330, title=title, autosize="pad")
 
     st.markdown("#### Where it is")
-    left_panel, right_panel = st.columns(2)
     # Explicit equal width and height on a SHARED domain, and `width="content"`,
     # since a chart is stretched to its column unless told not to be: an orbit
     # drawn on unequal axes is a picture of a different orbit, and the edge-on
     # panel is legible at all only because it shares the top-down one's scale.
-    with left_panel:
+    # So the pair is a row that wraps, and not two columns: a column that is
+    # narrower than its chart leaves the chart lying over the next one.
+    with st.container(horizontal=True):
         st.altair_chart(_plane("x", "y", "Looking down on the ecliptic"), width="content")
-    with right_panel:
         st.altair_chart(_plane("x", "z", "Edge on: the inclination"), width="content")
 
     st.caption(
         f"**a** {a_au:,.3f} AU  |  **e** {ecc:,.4f}  |  **i** {inc:,.2f} deg  "
         f"|  perihelion {a_au * (1 - ecc):,.3f} AU  |  aphelion "
-        f"{a_au * (1 + ecc):,.3f} AU. A flat line in the right-hand panel is a "
+        f"{a_au * (1 + ecc):,.3f} AU. A flat line in the edge-on panel is a "
         "body in the ecliptic; a tall one is the plane change the Delta-v model "
         "is charging for. The pale diamond is the apsis the architecture "
         "search chose to meet it at, which spacemission's CLAUDE.md is emphatic "
