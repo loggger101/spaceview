@@ -159,6 +159,14 @@ def test_the_orbit_comes_from_the_catalog(results, catalog):
     assert "Catalog provenance: 50%" in with_one.expander[0].label
 
 
+def test_the_orbits_are_a_row_that_wraps():
+    """Each has a fixed size: in a column narrower than that it lies over the next one."""
+    code = open(page.__file__, encoding="utf-8").read()
+    assert code.count("width=\"content\")") == 2
+    row = code.split("with st.container(horizontal=True):")[1].split("st.caption(")[0]
+    assert row.count("width=\"content\")") == 2
+
+
 def test_a_small_copy_needs_no_catalog(small):
     at = opened(small)
     assert "Where it is" in said(at)
