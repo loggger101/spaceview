@@ -5,6 +5,12 @@
 - **A mission's masses show its mining rig** (`mining_rig_kg`), the size a run of calc
   1.52.0 or later chose for that body. An older result has no such column and shows
   what it did.
+- **And the rest of what such a run chose**: what powers the mission, a load held below
+  the most the ship could carry, the stage that lands the cargo on the Moon or Mars, and
+  the longest the electric engine may burn.
+- **Check this mission** works a body's own figures out again: twelve of them, its masses,
+  its costs, its sale, and whether its engine is big enough for its fuel. It says which
+  agree, and shows a figure the file lacks as not checked.
 
 ## v0.1.2 (2026-12-26)
 

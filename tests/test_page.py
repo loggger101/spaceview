@@ -112,6 +112,22 @@ def test_a_body_with_no_name_goes_by_its_designation(results):
     assert "2018 DT" in target.options[0] and "Eros" in target.options[1]
 
 
+def test_what_a_mission_chose_for_itself_is_shown(results):
+    frame = pd.read_csv(results, dtype={"designation": str})
+    frame["power_source"], frame["load_limit_kg"] = ["fission", "solar"], [None, 900.0]
+    frame["landing_stage_kg"], frame["ep_burn_limit_yr"] = [5342.6, 0.0], [5.87, None]
+    frame.to_csv(results, index=False)
+    at = opened(results)
+    shown = " ".join(d.value.to_string() for d in at.dataframe)
+    for words in ("nuclear reactor", "all the ship can carry", "Landing stage", "5342.6",
+                  "5.87"):
+        assert words in shown, words
+    frame["power_source"], frame["load_limit_kg"] = "something new", 900.0
+    frame.to_csv(results, index=False)
+    shown = " ".join(d.value.to_string() for d in opened(results).dataframe)
+    assert "something new" in shown and "held down to 900 kg" in shown
+
+
 def test_a_column_the_file_lacks_reads_as_absent(results):
     frame = pd.read_csv(results, dtype={"designation": str})
     frame[["designation", "gross_value_usd", "total_cost_usd"]].to_csv(results, index=False)

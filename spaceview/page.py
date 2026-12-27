@@ -26,6 +26,10 @@ from spaceview.columns import (CLASS_SOURCE, COMPOSITION, COST_LEDGER, DETAIL,
 
 NA = "n/a"
 
+# `power_source` in words; one this does not know is shown as the run wrote it.
+POWER = {"solar": "solar panels", "rtg": "radioisotope generator",
+         "fission": "nuclear reactor"}
+
 # The radius the model flies to Mars at, spacemission's `A_MARS_AU`.  Typed
 # because this page runs without it; economicspace's tests hold the two together.
 A_MARS_AU = 1.523_679
@@ -737,6 +741,9 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
                  if _cell(row, "isru_return") else "brought from Earth"),
                 ("Rendezvous apsis", _cell(row, "rendezvous_apsis", NA)),
                 ("Electric propulsion", "yes" if _cell(row, "is_electric") else "no"),
+                ("Power", POWER.get(_cell(row, "power_source"), _cell(row, "power_source", NA))),
+                ("Load", f"held down to {_cell(row, 'load_limit_kg'):,.0f} kg"
+                 if _cell(row, "load_limit_kg") else "all the ship can carry"),
                 ("Beneficiation", f"{_cell(row, 'concentration_ratio', 0):,.2f}×"
                  if _cell(row, "beneficiation") else "declined"),
                 ("Δv out / return", f"{_cell(row, 'dv_out_m_s', 0):,.0f} / "
