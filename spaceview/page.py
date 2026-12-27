@@ -19,6 +19,7 @@ import pandas as pd
 import streamlit as st
 
 from spaceview import orbital
+from spaceview.check import worked
 from spaceview.columns import (CLASS_SOURCE, COMPOSITION, COST_LEDGER, DETAIL,
                                MASS_CASCADE, MODEL_TERMS, ORBIT_ELEMENTS, ORBIT_QUALITY,
                                TABLE)
@@ -672,6 +673,25 @@ def _render_orbit(row: pd.Series, catalog: str) -> None:
     )
 
 
+def _render_check(row: pd.Series) -> None:
+    """The mission worked out again from its own row, line by line."""
+    lines = worked(row)
+    said = ["cannot check" if ok is None else "yes" if ok else "NO" for ok in lines["agrees"]]
+    title = f"Check this mission: {said.count('yes')} of {len(said)} figures come out the same"
+    if said.count("NO"):
+        title += f", {said.count('NO')} do not"
+    if said.count("cannot check"):
+        title += f", {said.count('cannot check')} cannot be checked from this file"
+    with st.expander(title, expanded="NO" in said):
+        st.dataframe(
+            lines.assign(agrees=said), width="stretch", hide_index=True,
+            column_config={c: st.column_config.NumberColumn(format="%.10g")
+                           for c in ("the run wrote", "worked out again")},
+        )
+        st.caption("Worked out from this row's own figures. It shows that nothing "
+                   "went missing between them, not that the inputs are right.")
+
+
 def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
     """One asteroid at a time: its mission, mass cascade, cost lines and payload.
 
@@ -773,6 +793,8 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
 
         st.markdown("#### Model terms")
         _numeric_table(row, MODEL_TERMS, ("term", "value"), "%.4g")
+
+    _render_check(row)
 
     st.divider()
     _render_orbit(row, catalog)
