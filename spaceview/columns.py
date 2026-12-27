@@ -68,6 +68,7 @@ MASS_CASCADE = (
     ("m_outbound_prop_kg", "Outbound propellant"),
     ("m_at_asteroid_kg", "Mass at asteroid"),
     ("hardware_total_kg", "Hardware total"),
+    ("mining_rig_kg", "Mining rig"),
     ("power_system_kg", "Power system"),
     ("ep_system_kg", "Electric propulsion system"),
     ("m_return_prop_kg", "Return propellant"),

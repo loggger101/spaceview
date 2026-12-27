@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **A mission's masses show its mining rig** (`mining_rig_kg`), the size a run of calc
+  1.52.0 or later chose for that body. An older result has no such column and shows
+  what it did.
+
 ## v0.1.2 (2026-12-26)
 
 - **The two orbit charts no longer lie over each other in a narrow window.** Each has
