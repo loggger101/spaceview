@@ -25,6 +25,8 @@ class Line(NamedTuple):
     column: str
     how: str
     again: Callable[[Dict[str, float]], float]
+    # The run's figure is a limit, and the answer may come in under it
+    at_most: bool = False
 
 
 def _mix_kg(v: Dict[str, Any]) -> float:
@@ -36,6 +38,12 @@ def _mix_kg(v: Dict[str, Any]) -> float:
 def _burn(v: Dict[str, float], dv: str, *masses: str) -> float:
     """Propellant for one burn, from the masses it pushes."""
     return sum(v[m] for m in masses) * (math.exp(v[dv] / (v["isp_s"] * G0_M_S2)) - 1.0)
+
+
+def _burn_years(v: Dict[str, float]) -> float:
+    """How long the electric engine takes over the fuel aboard, at the power bought."""
+    jet_j = 0.5 * (v["m_outbound_prop_kg"] + v["m_return_prop_kg"]) * (v["isp_s"] * G0_M_S2) ** 2
+    return jet_j / (v["ep_power_w"] * v["thruster_efficiency"]) / (365.25 * 86400.0)
 
 
 BASE = ("launch_cost_usd", "outbound_prop_cost_usd", "return_prop_cost_usd",
@@ -62,6 +70,9 @@ LINES: List[Line] = [
          lambda v: _burn(v, "dv_out_m_s", "m_at_asteroid_kg", "m_tank_outbound_kg")),
     Line("Mass", "Launched", "m_launch_kg", "what arrives + outbound propellant + its tank",
          lambda v: v["m_at_asteroid_kg"] + v["m_outbound_prop_kg"] + v["m_tank_outbound_kg"]),
+    Line("Mass", "Engine burn time, years", "ep_thrust_yr",
+         "all the fuel aboard at the power bought; no longer than the run says",
+         _burn_years, at_most=True),
     Line("Cost", "Hardware", "hardware_cost_usd", "rig + capsule + power + propulsion + tanks",
          lambda v: sum(v[c] for c in HARDWARE)),
     Line("Cost", "Total", "total_cost_usd", "every line of the ledger + contingency",
@@ -87,6 +98,8 @@ def worked(row: pd.Series) -> pd.DataFrame:
     values = {k: (None if pd.isna(v) else v) for k, v in row.items()}
     out = []
     for line in LINES:
+        if line.again is _burn_years and values.get("is_electric") in (False, "False", 0.0):
+            continue                    # a chemical engine is not sized on time
         wrote, again = values.get(line.column), None        # type: Any, Optional[float]
         try:
             again = float(line.again(values))
@@ -97,7 +110,10 @@ def worked(row: pd.Series) -> pd.DataFrame:
             slack = CLOSE * abs(float(wrote))
             if line.again is _mix_kg:
                 slack += 0.5 * len(str(values["payload_mix"]).split("; ")) + 1e-6
-            agrees = bool(abs(float(wrote) - again) <= slack)
+            if line.at_most:            # the sizing loop settles to a hundredth
+                agrees = bool(again <= 1.01 * float(wrote))
+            else:
+                agrees = bool(abs(float(wrote) - again) <= slack)
         out.append((line.group, line.figure, wrote, again, agrees, line.how))
     frame = pd.DataFrame(out, columns=["group", "figure", "the run wrote", "worked out again",
                                        "agrees", "how"])

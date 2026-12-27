@@ -21,6 +21,9 @@ def row():
     v["m_at_asteroid_kg"] = 3800.0 + 700.0 + 90.0 + 12.0 + v["m_return_prop_kg"]
     v["m_outbound_prop_kg"] = (v["m_at_asteroid_kg"] + 20.0) * burn(7500.0)
     v["m_launch_kg"] = v["m_at_asteroid_kg"] + v["m_outbound_prop_kg"] + 20.0
+    v.update(is_electric=True, thruster_efficiency=0.6, ep_thrust_yr=3.0)
+    v["ep_power_w"] = (0.5 * (v["m_return_prop_kg"] + v["m_outbound_prop_kg"])
+                       * (2000.0 * check.G0_M_S2) ** 2 / (0.6 * 3.0 * 365.25 * 86400.0))
     v.update({c: 1e6 * (i + 1) for i, c in enumerate(check.HARDWARE + check.BASE)})
     v["hardware_cost_usd"] = sum(v[c] for c in check.HARDWARE)
     v["contingency_cost_usd"] = 0.2 * sum(v[c] for c in check.BASE)
@@ -40,7 +43,7 @@ def test_a_row_that_adds_up_agrees_on_every_line(row):
 @pytest.mark.parametrize("line", check.LINES, ids=lambda line: line.figure)
 def test_each_line_notices_its_own_figure_being_wrong(row, line):
     """Out by a thousandth, or by more than the mix's rounding."""
-    row[line.column] = row[line.column] * 1.001 + 1.0
+    row[line.column] = row[line.column] * (0.9 if line.at_most else 1.001) + (not line.at_most)
     lines = check.worked(row).set_index("figure")
     assert lines.loc[line.figure, "agrees"] is False
 
@@ -58,3 +61,13 @@ def test_a_figure_that_is_not_there_is_never_a_pass(row, blank):
     for figure in ("Return propellant", "Arriving at the asteroid"):
         assert lines.loc[figure, "agrees"] is None
     assert check.worked(pd.Series({"designation": "433"}))["agrees"].isna().all()
+
+
+def test_an_engine_too_small_for_its_fuel_is_caught(row):
+    """As a mission that makes its return fuel there was sized at calc 1.51.0."""
+    row["ep_power_w"] /= 5.0
+    lines = check.worked(row).set_index("figure")
+    assert lines.loc["Engine burn time, years", "agrees"] is False
+    assert lines.loc["Engine burn time, years", "worked out again"] == pytest.approx(15.0)
+    row["is_electric"] = False
+    assert "Engine burn time, years" not in set(check.worked(row)["figure"])
