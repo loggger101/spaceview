@@ -44,6 +44,10 @@ for the orbits and for how many classes were measured; without it, one named
 `asteroid_catalog.csv` beside FILE is used, and with neither those two are left
 out.
 
+An asteroid you open also shows what it is made of, by mineral and by element, and
+how much of each a mission brings home. That is read from the manifest the model
+writes beside FILE (`FILE.manifest.json` in place of `.csv`), since calc 1.52.0.
+
 From another Streamlit app:
 
 ```python

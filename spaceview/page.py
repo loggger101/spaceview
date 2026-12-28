@@ -18,7 +18,7 @@ from typing import Any, Dict, Iterable, Optional, Tuple
 import pandas as pd
 import streamlit as st
 
-from spaceview import orbital
+from spaceview import made_of, orbital
 from spaceview.check import worked
 from spaceview.columns import (CLASS_SOURCE, COMPOSITION, COST_LEDGER, DETAIL,
                                MASS_CASCADE, MODEL_TERMS, ORBIT_ELEMENTS, ORBIT_QUALITY,
@@ -134,7 +134,8 @@ def render_provenance(catalog: str, df: pd.DataFrame) -> None:
         )
 
 
-def render_results(df: pd.DataFrame, catalog: str) -> None:
+def render_results(df: pd.DataFrame, catalog: str,
+                   makeup: Optional[Dict[str, Any]] = None) -> None:
     """The four headline metrics, then the table, charts and drilldown.
 
     ⚠️  `cost_revenue_ratio` is computed HERE, by `load_results`; it is not a
@@ -174,7 +175,7 @@ def render_results(df: pd.DataFrame, catalog: str) -> None:
     with tab_charts:
         _render_charts(ranked)
     with tab_drill:
-        _render_drilldown(ranked, catalog)
+        _render_drilldown(ranked, catalog, makeup)
 
 
 def _search_mask(view: pd.DataFrame, needle: str) -> pd.Series:
@@ -696,7 +697,46 @@ def _render_check(row: pd.Series) -> None:
                    "went missing between them, not that the inputs are right.")
 
 
-def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
+def _programme(row: pd.Series) -> str:
+    """How many missions are flown, by how many ships and rigs, filled how."""
+    missions = _cell(row, "programme_missions")
+    if not missions:
+        return NA
+    said = [f"{missions:,.0f} missions"]
+    if _cell(row, "ships_built"):
+        said.append(f"{_cell(row, 'ships_built'):,.0f} ships built, "
+                    f"{_cell(row, 'reflown_share', 0.0):.0%} of the flights by one that flew before")
+    if _cell(row, "launches_per_ship"):
+        said.append(f"{_cell(row, 'launches_per_ship'):,.0f} launches to load and fuel each")
+    if _cell(row, "rigs_in_a_row", 1.0) > 1.0:
+        said.append(f"{_cell(row, 'rigs_in_a_row'):,.0f} rigs one after another")
+    return "; ".join(said)
+
+
+def _render_makeup(row: pd.Series, makeup: Optional[Dict[str, Any]]) -> None:
+    """The asteroid by mineral and by element, and what of each is brought home."""
+    kind = _cell(row, "comp_class")
+    both = makeup and made_of.tables(makeup, kind, _cell(row, "payload_mix"),
+                                     _cell(row, "max_payload_kg", 0.0))
+    if not both:
+        return
+    st.markdown("#### What it is made of")
+    for column, table in zip(st.columns([3, 2]), both):
+        column.dataframe(
+            table, width="stretch", hide_index=True,
+            column_config={
+                "share": st.column_config.ProgressColumn(
+                    "of the asteroid", format="percent", min_value=0.0, max_value=1.0),
+                "loaded, kg": st.column_config.NumberColumn(format="%,.0f"),
+            },
+        )
+    st.caption(f"The average makeup of type {kind} asteroids, by mass, from meteorites and "
+               "returned samples; nobody has measured this one. What is loaded is one "
+               "mission's cargo.")
+
+
+def _render_drilldown(ranked: pd.DataFrame, catalog: str,
+                      makeup: Optional[Dict[str, Any]] = None) -> None:
     """One asteroid at a time: its mission, mass cascade, cost lines and payload.
 
     Capped at the top 300 rows, because the picker is a selectbox and the label
@@ -746,6 +786,7 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
                  if _cell(row, "load_limit_kg") else "all the ship can carry"),
                 ("Beneficiation", f"{_cell(row, 'concentration_ratio', 0):,.2f}×"
                  if _cell(row, "beneficiation") else "declined"),
+                ("Programme", _programme(row)),
                 ("Δv out / return", f"{_cell(row, 'dv_out_m_s', 0):,.0f} / "
                                     f"{_cell(row, 'dv_ret_m_s', 0):,.0f} m/s"),
             ], columns=["", "value"]),
@@ -801,6 +842,7 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str) -> None:
         st.markdown("#### Model terms")
         _numeric_table(row, MODEL_TERMS, ("term", "value"), "%.4g")
 
+    _render_makeup(row, makeup)
     _render_check(row)
 
     st.divider()
@@ -849,4 +891,4 @@ def page(results: str, catalog: str, run_record: Optional[str] = None,
             st.code("\n".join(changes) if changes else "(none)", language="text")
 
     render_provenance(catalog, df)
-    render_results(df, catalog)
+    render_results(df, catalog, made_of.record(results))

@@ -8,6 +8,13 @@
 - **And the rest of what such a run chose**: what powers the mission, a load held below
   the most the ship could carry, the stage that lands the cargo on the Moon or Mars, and
   the longest the electric engine may burn.
+- **What it is made of**: opening an asteroid shows every mineral of its type and every
+  element in them, as shares of the asteroid, and how many kilograms of each one mission
+  brings home. It needs the manifest beside the results of a run of calc 1.52.0 or later,
+  and is left out without it.
+- **The programme behind a mission**: how many missions, how many ships are built and
+  how many flights are by a ship that flew before, how many launches fill one, and how
+  many rigs follow one another.
 - **Check this mission** works a body's own figures out again: twelve of them, its masses,
   its costs, its sale, and whether its engine is big enough for its fuel. It says which
   agree, and shows a figure the file lacks as not checked.

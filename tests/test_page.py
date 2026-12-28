@@ -128,6 +128,31 @@ def test_what_a_mission_chose_for_itself_is_shown(results):
     assert "something new" in shown and "held down to 900 kg" in shown
 
 
+MAKEUP = {"classes": {"C": {"olivine (Mg)": 0.3, "olivine (Fe)": 0.1, "water": 0.6}},
+          "minerals": {"olivine (Mg)": {"sold_as": "olivine", "elements": {"magnesium": 1.0}},
+                       "olivine (Fe)": {"sold_as": "olivine", "elements": {"iron": 1.0}},
+                       "water": {"sold_as": "water",
+                                 "elements": {"oxygen": 0.75, "hydrogen": 0.25}}}}
+
+
+def test_a_body_is_shown_by_mineral_and_by_element(results):
+    frame = pd.read_csv(results, dtype={"designation": str})
+    frame["comp_class"], frame["payload_mix"] = ["C", "S"], "water 1,000kg; olivine 400kg"
+    frame["programme_missions"], frame["ships_built"] = 6.0, 2.0
+    frame["reflown_share"], frame["launches_per_ship"] = 2.0 / 3.0, 3.0
+    frame.to_csv(results, index=False)
+    assert "What it is made of" not in said(opened(results))        # no manifest beside it
+    beside = results.parent / "cell.manifest.json"
+    beside.write_text(json.dumps({"makeup": MAKEUP}), encoding="utf-8")
+    at = opened(results)
+    assert "What it is made of" in said(at) and "type C" in said(at)
+    shown = " ".join(d.value.to_string() for d in at.dataframe)
+    assert "olivine (Fe)" in shown and "hydrogen" in shown
+    assert "6 missions; 2 ships built, 67% of the flights" in shown
+    at.selectbox[-1].set_value(1).run()                              # an S, which it lacks
+    assert not at.exception and "What it is made of" not in said(at)
+
+
 def test_a_column_the_file_lacks_reads_as_absent(results):
     frame = pd.read_csv(results, dtype={"designation": str})
     frame[["designation", "gross_value_usd", "total_cost_usd"]].to_csv(results, index=False)
