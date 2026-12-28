@@ -11,7 +11,8 @@
 - **What it is made of**: opening an asteroid shows every mineral of its type and every
   element in them, as shares of the asteroid, and how many kilograms of each one mission
   brings home. It needs the manifest beside the results of a run of calc 1.52.0 or later,
-  and is left out without it.
+  and is left out without it. Beside such a run the broad groups no longer say
+  that the rest of the asteroid is worth a floor.
 - **The programme behind a mission**: how many missions, how many ships are built and
   how many flights are by a ship that flew before, how many launches fill one, and how
   many rigs follow one another.

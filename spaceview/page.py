@@ -815,8 +815,12 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str,
         st.markdown("#### Composition")
         _numeric_table(
             row, COMPOSITION, ("fraction", "value"), "%.4g")
-        st.caption("Composition fractions sum to less than 1.0. The "
-                   "residual is valued at a bulk-silicate floor, not zero.")
+        if str(_cell(row, "full_makeup", "")).lower() == "true":
+            st.caption("Four broad groups, which leave some of the asteroid out. All "
+                       "of it is under What it is made of, and that is what is sold.")
+        else:
+            st.caption("Composition fractions sum to less than 1.0. The "
+                       "residual is valued at a bulk-silicate floor, not zero.")
 
     with right:
         st.markdown("#### Cost ledger")

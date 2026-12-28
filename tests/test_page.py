@@ -153,6 +153,18 @@ def test_a_body_is_shown_by_mineral_and_by_element(results):
     assert not at.exception and "What it is made of" not in said(at)
 
 
+@pytest.mark.parametrize("full, words", [(True, "that is what is sold"),
+                                         (False, "bulk-silicate floor"),
+                                         (None, "bulk-silicate floor")])
+def test_the_broad_groups_say_what_the_rest_of_the_rock_is_worth(results, full, words):
+    """Since calc 1.52.0 a run may name and price all of an asteroid."""
+    frame = pd.read_csv(results, dtype={"designation": str}).assign(full_makeup=full)
+    frame.to_csv(results, index=False)
+    at = opened(results)
+    both = ("that is what is sold", "bulk-silicate floor")
+    assert [w for w in both if w in said(at)] == [words]
+
+
 def test_a_column_the_file_lacks_reads_as_absent(results):
     frame = pd.read_csv(results, dtype={"designation": str})
     frame[["designation", "gross_value_usd", "total_cost_usd"]].to_csv(results, index=False)
