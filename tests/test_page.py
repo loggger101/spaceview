@@ -141,6 +141,7 @@ def test_a_body_is_shown_by_mineral_and_by_element(results):
     frame["comp_class"], frame["payload_mix"] = ["C", "S"], "water 1,000kg; olivine 400kg"
     frame["programme_missions"], frame["ships_built"] = 6.0, 2.0
     frame["reflown_share"], frame["launches_per_ship"] = 2.0 / 3.0, 3.0
+    frame["hold_pieces"] = 2.0
     frame.to_csv(results, index=False)
     assert "What it is made of" not in said(opened(results))        # no manifest beside it
     beside = results.parent / "cell.manifest.json"
@@ -150,6 +151,7 @@ def test_a_body_is_shown_by_mineral_and_by_element(results):
     shown = " ".join(d.value.to_string() for d in at.dataframe)
     assert "olivine (Fe)" in shown and "hydrogen" in shown
     assert "6 missions; 2 ships built, 67% of the flights" in shown
+    assert "3 launches to load and fuel each; a hold in 2 pieces" in shown
     at.selectbox[-1].set_value(1).run()                              # an S, which it lacks
     assert not at.exception and "What it is made of" not in said(at)
 

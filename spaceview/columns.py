@@ -113,7 +113,7 @@ COMPOSITION = (
 ONE_BODY = ("delivery_destination", "isp_s", "is_electric", "payload_mix",
             "payload_dominant_phase", "payload_dominant_frac", "power_source",
             "load_limit_kg", "comp_class", "programme_missions", "launches_per_ship",
-            "rigs_in_a_row", "ships_built", "reflown_share", "full_makeup")
+            "hold_pieces", "rigs_in_a_row", "ships_built", "reflown_share", "full_makeup")
 
 # What only a body that is opened shows: a small copy fills these for its best
 # bodies and leaves them blank for the rest.

@@ -779,6 +779,8 @@ def _programme(row: pd.Series) -> str:
                     f"{_cell(row, 'reflown_share', 0.0):.0%} of the flights by one that flew before")
     if _cell(row, "launches_per_ship"):
         said.append(f"{_cell(row, 'launches_per_ship'):,.0f} launches to load and fuel each")
+    if _cell(row, "hold_pieces", 1.0) > 1.0:
+        said.append(f"a hold in {_cell(row, 'hold_pieces'):,.0f} pieces")
     if _cell(row, "rigs_in_a_row", 1.0) > 1.0:
         said.append(f"{_cell(row, 'rigs_in_a_row'):,.0f} rigs one after another")
     return "; ".join(said)
