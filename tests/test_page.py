@@ -3,6 +3,7 @@ of the pipeline out of reach.
 
     python -m pytest
 """
+import hashlib
 import json
 import logging
 import sys
@@ -11,7 +12,7 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from spaceview import columns, page
+from spaceview import columns, economy, page
 
 # A result is opened on a machine that may have none of these.
 PIPELINE = ("master", "modules", "run_pipeline", "ui_meta", "spacecost", "spacevalue",
@@ -151,6 +152,62 @@ def test_a_body_is_shown_by_mineral_and_by_element(results):
     assert "6 missions; 2 ships built, 67% of the flights" in shown
     at.selectbox[-1].set_value(1).run()                              # an S, which it lacks
     assert not at.exception and "What it is made of" not in said(at)
+
+
+def economy_beside(results, **wrong):
+    """The files a solar system run leaves beside `results`, and the manifest that names them."""
+    tables = {"programmes": pd.DataFrame({
+        "picked": [1, 2, 3], "delivery_destination": ["leo", "geo", "leo"],
+        "designation": ["433", "2018 DT", "69260"], "ratio": [3.0, 2.5, 9.0],
+        "economy_ratio": [3.0, 2.75, 4.5], "vehicle": "Starship",
+        "payload_dominant_phase": "water"}),
+        "hubs": pd.DataFrame({
+            "hub": ["leo", "geo"], "market": "in-space propellant",
+            "wanted_kg_per_yr": [100.0, 200.0], "supplied_kg_per_yr": [50.0, 20.0],
+            "from_asteroids": [0.5, 0.1], "otherwise_from": "Earth"})}
+    files = {}
+    for name, table in tables.items():
+        raw = table.to_csv(index=False).encode("utf-8")
+        (results.parent / f"economy_{name}.csv").write_bytes(raw)
+        files[name] = {"name": f"economy_{name}.csv", "sha256": hashlib.sha256(raw).hexdigest()}
+    (results.parent / "cell.manifest.json").write_text(json.dumps({"economy": dict({
+        "hubs": ["leo", "geo", "gto"], "programmes": 3, "best_programmes": 2,
+        "best_ratio": 2.75, "files": files}, **wrong)}), encoding="utf-8")
+
+
+def test_the_solar_system_has_a_tab_of_its_own(results):
+    economy_beside(results)
+    at = opened(results)
+    shown = {m.label: m.value for m in at.metric}
+    assert shown["Best cost / revenue, all together"].startswith("2.75")
+    assert shown["With this many programmes"] == "2 of 3"
+    assert shown["Hubs served by then"] == "2 of 3"
+    tables = " ".join(d.value.to_string() for d in at.dataframe)
+    assert "69260 " in tables and "in-space propellant" in tables and "50.0" in tables
+
+
+def test_another_runs_economy_is_not_shown(results):
+    """A run to one place leaves the files there: its manifest does not name them."""
+    economy_beside(results)
+    (results.parent / "economy_hubs.csv").write_text("hub,market\nleo,water\n")
+    assert economy.record(str(results)) is None
+    economy_beside(results)
+    assert economy.record(str(results))["best_ratio"] == 2.75
+    (results.parent / "cell.manifest.json").write_text("{}")
+    assert economy.record(str(results)) is None
+    assert "all together" not in " ".join(m.label for m in opened(results).metric)
+
+
+def test_an_asteroid_says_what_it_came_to_at_every_hub(results):
+    frame = pd.read_csv(results, dtype={"designation": str})
+    assert "At each hub" not in said(opened(results))
+    frame["ratio_at_leo"], frame["ratio_at_geo"] = [7.0, 9.0], [5.0, None]
+    frame.to_csv(results, index=False)
+    at = opened(results)
+    assert "At each hub" in said(at)
+    hubs = economy.at_each_hub(frame.iloc[0])
+    assert list(hubs["hub"]) == ["geo", "leo"] and list(hubs["cost / revenue"]) == [5.0, 7.0]
+    assert economy.at_each_hub(frame.iloc[1])["cost / revenue"].isna().tolist() == [False, True]
 
 
 @pytest.mark.parametrize("full, words", [(True, "that is what is sold"),

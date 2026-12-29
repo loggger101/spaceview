@@ -15,11 +15,16 @@ from typing import Any, Dict, Optional, Tuple
 import pandas as pd
 
 
+def manifest_path(results: str) -> str:
+    """The manifest a run writes beside its results file."""
+    name = results[:-3] if results.endswith(".gz") else results
+    return os.path.splitext(name)[0] + ".manifest.json"
+
+
 def record(results: str) -> Optional[Dict[str, Any]]:
     """The makeup in the manifest beside a results file, or None without one."""
-    name = results[:-3] if results.endswith(".gz") else results
     try:
-        with open(os.path.splitext(name)[0] + ".manifest.json", encoding="utf-8") as fh:
+        with open(manifest_path(results), encoding="utf-8") as fh:
             made = json.load(fh)["makeup"]
         return made if made["classes"] and made["minerals"] else None
     except (OSError, ValueError, KeyError, TypeError):

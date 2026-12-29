@@ -18,7 +18,7 @@ from typing import Any, Dict, Iterable, Optional, Tuple
 import pandas as pd
 import streamlit as st
 
-from spaceview import made_of, orbital
+from spaceview import economy, made_of, orbital
 from spaceview.check import worked
 from spaceview.columns import (CLASS_SOURCE, COMPOSITION, COST_LEDGER, DETAIL,
                                MASS_CASCADE, MODEL_TERMS, ORBIT_ELEMENTS, ORBIT_QUALITY,
@@ -135,7 +135,8 @@ def render_provenance(catalog: str, df: pd.DataFrame) -> None:
 
 
 def render_results(df: pd.DataFrame, catalog: str,
-                   makeup: Optional[Dict[str, Any]] = None) -> None:
+                   makeup: Optional[Dict[str, Any]] = None,
+                   whole: Optional[Dict[str, Any]] = None) -> None:
     """The four headline metrics, then the table, charts and drilldown.
 
     ⚠️  `cost_revenue_ratio` is computed HERE, by `load_results`; it is not a
@@ -143,6 +144,8 @@ def render_results(df: pd.DataFrame, catalog: str,
     `total_cost_usd / gross_value_usd`, and a harness that went looking for a
     column by this name is entry 7 in the table of
     harness bugs in spacemission's `verify.py`.
+
+    `whole` is `economy.record`'s, where the run flew to every hub at once.
     """
     ranked = df.dropna(subset=["cost_revenue_ratio"]).sort_values("cost_revenue_ratio")
     n_viable = int(df["viable"].sum()) if "viable" in df.columns else None
@@ -168,14 +171,80 @@ def render_results(df: pd.DataFrame, catalog: str,
             icon="ℹ️",
         )
 
-    tab_table, tab_charts, tab_drill = st.tabs(
-        ["📊 Ranked table", "📈 Charts", "🔎 One asteroid"])
+    tab_table, tab_charts, tab_drill, *tab_whole = st.tabs(
+        ["📊 Ranked table", "📈 Charts", "🔎 One asteroid"]
+        + (["🪐 The solar system"] if whole else []))
     with tab_table:
         _render_table(ranked)
     with tab_charts:
         _render_charts(ranked)
     with tab_drill:
         _render_drilldown(ranked, catalog, makeup)
+    for tab in tab_whole:
+        with tab:
+            _render_economy(whole)
+
+
+def _render_economy(whole: Dict[str, Any]) -> None:
+    """Programmes to every hub, one after another, and what each hub's markets got.
+
+    Each is the best of what the ones before it left, so the line falls while
+    sharing development pays and climbs once the good markets are full.
+    """
+    flown, hubs = whole["tables"]["programmes"], whole["tables"]["hubs"]
+    st.caption(
+        "Programmes flown one after another, each the best of what the ones before it "
+        "left. They share the markets, what is paid once and the learning; every hub "
+        "buys what it needs from Earth until an asteroid undercuts that."
+    )
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Best cost / revenue, all together", f"{whole['best_ratio']:,.2f}×",
+              help="Lower is better. 1.0 is breakeven.")
+    c2.metric("With this many programmes", f"{whole['best_programmes']:,} of {len(flown):,}")
+    c3.metric("Hubs served by then",
+              f"{flown['delivery_destination'].head(whole['best_programmes']).nunique()} "
+              f"of {len(whole['hubs'])}")
+
+    import altair as alt                             # noqa: PLC0415
+    line = alt.Chart(flown).encode(
+        x=alt.X("picked:Q", title="programmes flown", axis=alt.Axis(tickMinStep=1)),
+        y=alt.Y("economy_ratio:Q", title="cost / revenue, all together (lower better)",
+                scale=alt.Scale(zero=False)),
+        tooltip=[alt.Tooltip("picked:Q", title="programme"),
+                 alt.Tooltip("delivery_destination:N", title="hub"),
+                 alt.Tooltip("designation:N", title="asteroid"),
+                 alt.Tooltip("ratio:Q", title="its own cost / revenue", format=",.2f"),
+                 alt.Tooltip("economy_ratio:Q", title="all together", format=",.2f")])
+    st.altair_chart((line.mark_line(strokeWidth=2) + line.mark_circle(size=64))
+                    .properties(height=320), width="stretch")
+
+    st.markdown("##### The programmes, in the order they were chosen")
+    st.dataframe(
+        flown[["picked", "delivery_destination", "designation", "ratio", "economy_ratio",
+               "vehicle", "payload_dominant_phase"]].rename(columns={
+                   "picked": "programme", "delivery_destination": "hub",
+                   "designation": "asteroid", "ratio": "its own cost / revenue",
+                   "economy_ratio": "all together", "vehicle": "rocket",
+                   "payload_dominant_phase": "mostly carries"}),
+        width="stretch", hide_index=True,
+        column_config={name: st.column_config.NumberColumn(format="%.2f×")
+                       for name in ("its own cost / revenue", "all together")})
+
+    st.markdown("##### What each hub needs, and where it comes from")
+    shown = hubs.assign(from_asteroids=100.0 * hubs["from_asteroids"])
+    st.dataframe(
+        shown[["hub", "market", "wanted_kg_per_yr", "supplied_kg_per_yr", "from_asteroids",
+               "otherwise_from"]].rename(columns={
+                   "wanted_kg_per_yr": "wanted, kg a year",
+                   "supplied_kg_per_yr": "brought, kg a year",
+                   "from_asteroids": "from asteroids", "otherwise_from": "the rest from"}),
+        width="stretch", hide_index=True,
+        column_config={
+            "wanted, kg a year": st.column_config.NumberColumn(format="%.0f"),
+            "brought, kg a year": st.column_config.NumberColumn(format="%.0f"),
+            "from asteroids": st.column_config.NumberColumn(format="%.1f%%")})
+    st.caption(f"After all {len(flown):,} programmes, not after the best "
+               f"{whole['best_programmes']:,}.")
 
 
 def _search_mask(view: pd.DataFrame, needle: str) -> pd.Series:
@@ -793,6 +862,14 @@ def _render_drilldown(ranked: pd.DataFrame, catalog: str,
             width="stretch", hide_index=True,
         )
 
+        hubs = economy.at_each_hub(row)
+        if len(hubs):
+            st.markdown("#### At each hub")
+            st.dataframe(hubs, width="stretch", hide_index=True, column_config={
+                "cost / revenue": st.column_config.NumberColumn(format="%.2f×")})
+            st.caption("Everything else on this page is the mission to the best of them. "
+                       "Blank: it cannot be flown there.")
+
         st.markdown("#### Payload mix")
         mix = str(_cell(row, "payload_mix", "") or "")
         if mix:
@@ -895,4 +972,4 @@ def page(results: str, catalog: str, run_record: Optional[str] = None,
             st.code("\n".join(changes) if changes else "(none)", language="text")
 
     render_provenance(catalog, df)
-    render_results(df, catalog, made_of.record(results))
+    render_results(df, catalog, made_of.record(results), economy.record(results))
