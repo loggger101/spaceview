@@ -235,18 +235,20 @@ def _render_economy(whole: Dict[str, Any]) -> None:
     st.markdown("##### What each hub needs, and where it comes from")
     shown = hubs.assign(from_asteroids=100.0 * hubs["from_asteroids"])
     st.dataframe(
-        shown[["hub", "market", "wanted_kg_per_yr", "supplied_kg_per_yr", "from_asteroids",
+        shown[["hub", "hub_size", "market", "wanted_kg_per_yr", "supplied_kg_per_yr", "from_asteroids",
                "otherwise_from"]].rename(columns={
-                   "wanted_kg_per_yr": "wanted, kg a year",
+                   "hub_size": "size, was 1", "wanted_kg_per_yr": "wanted, kg a year",
                    "supplied_kg_per_yr": "brought, kg a year",
                    "from_asteroids": "from asteroids", "otherwise_from": "the rest from"}),
         width="stretch", hide_index=True,
         column_config={
+            "size, was 1": st.column_config.NumberColumn(format="%.2f"),
             "wanted, kg a year": st.column_config.NumberColumn(format="%.0f"),
             "brought, kg a year": st.column_config.NumberColumn(format="%.0f"),
             "from asteroids": st.column_config.NumberColumn(format="%.1f%%")})
     st.caption(f"After all {len(flown):,} programmes, not after the best "
-               f"{whole['best_programmes']:,}.")
+               f"{whole['best_programmes']:,}. A hub grows with what asteroids bring it, "
+               "and then wants more of everything (`hub_growth_per_yr`).")
 
 
 def _search_mask(view: pd.DataFrame, needle: str) -> pd.Series:

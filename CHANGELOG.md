@@ -17,8 +17,8 @@
   how many flights are by a ship that flew before, how many launches fill one, and how
   many rigs follow one another.
 - **The solar system as one economy**: a run to `solar_system` gets a tab with what all
-  its programmes come to together, one by one, and what each hub needs and gets from
-  asteroids. An asteroid that is opened shows what it came to at every hub.
+  its programmes come to together, one by one, and what each hub needs, what it gets from
+  asteroids and how large that made it. An asteroid that is opened shows what it came to at every hub.
 - **Check this mission** works a body's own figures out again: twelve of them, its masses,
   its costs, its sale, and whether its engine is big enough for its fuel. It says which
   agree, and shows a figure the file lacks as not checked.

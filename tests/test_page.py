@@ -164,7 +164,7 @@ def economy_beside(results, **wrong):
         "economy_ratio": [3.0, 2.75, 4.5], "vehicle": "Starship",
         "payload_dominant_phase": "water"}),
         "hubs": pd.DataFrame({
-            "hub": ["leo", "geo"], "market": "in-space propellant",
+            "hub": ["leo", "geo"], "hub_size": [1.25, 1.0], "market": "in-space propellant",
             "wanted_kg_per_yr": [100.0, 200.0], "supplied_kg_per_yr": [50.0, 20.0],
             "from_asteroids": [0.5, 0.1], "otherwise_from": "Earth"})}
     files = {}
@@ -186,6 +186,7 @@ def test_the_solar_system_has_a_tab_of_its_own(results):
     assert shown["Hubs served by then"] == "2 of 3"
     tables = " ".join(d.value.to_string() for d in at.dataframe)
     assert "69260 " in tables and "in-space propellant" in tables and "50.0" in tables
+    assert "size, was 1" in tables and "1.25" in tables
 
 
 def test_another_runs_economy_is_not_shown(results):
