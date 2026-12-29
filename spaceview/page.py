@@ -195,7 +195,9 @@ def _render_economy(whole: Dict[str, Any]) -> None:
     st.caption(
         "Programmes flown one after another, each the best of what the ones before it "
         "left. They share the markets, what is paid once and the learning; every hub "
-        "buys what it needs from Earth until an asteroid undercuts that."
+        "buys what it needs from Earth until an asteroid undercuts that. What is paid "
+        "once, to develop the ship, is in the figure for all of them together and in no "
+        "programme's own."
     )
     c1, c2, c3 = st.columns(3)
     c1.metric("Best cost / revenue, all together", f"{whole['best_ratio']:,.2f}×",
