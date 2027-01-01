@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 (2027-01-01)
 
 - **A mission's masses show its mining rig** (`mining_rig_kg`), the size a run of calc
   1.52.0 or later chose for that body. An older result has no such column and shows
