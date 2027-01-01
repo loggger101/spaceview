@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.2.0 (2027-01-01)
+
+- **A mission's masses show its mining rig** (`mining_rig_kg`), the size a run of calc
+  1.52.0 or later chose for that body. An older result has no such column and shows
+  what it did.
+- **And the rest of what such a run chose**: what powers the mission, a load held below
+  the most the ship could carry, the stage that lands the cargo on the Moon or Mars, and
+  the longest the electric engine may burn.
+- **What it is made of**: opening an asteroid shows every mineral of its type and every
+  element in them, as shares of the asteroid, and how many kilograms of each one mission
+  brings home. It needs the manifest beside the results of a run of calc 1.52.0 or later,
+  and is left out without it. Beside such a run the broad groups no longer say
+  that the rest of the asteroid is worth a floor.
+- **The programme behind a mission**: how many missions, how many ships are built and
+  how many flights are by a ship that flew before, how many launches fill one, and how
+  many rigs follow one another.
+- **The solar system as one economy**: a run to `solar_system` gets a tab with what all
+  its programmes come to together, one by one, and what each hub needs, what it gets from
+  asteroids and how large that made it. An asteroid that is opened shows what it came to at every hub.
+- **Check this mission** works a body's own figures out again: twelve of them, its masses,
+  its costs, its sale, and whether its engine is big enough for its fuel. It says which
+  agree, and shows a figure the file lacks as not checked.
+
 ## v0.1.2 (2026-12-26)
 
 - **The two orbit charts no longer lie over each other in a narrow window.** Each has

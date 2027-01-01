@@ -13,7 +13,7 @@ shows a run's results with the same page.
 ## Install
 
 ```bash
-pip install "spaceview @ git+https://github.com/loggger101/spaceview@v0.1.2"
+pip install "spaceview @ git+https://github.com/loggger101/spaceview@v0.2.0"
 ```
 
 Python 3.10 or later, with pandas and Streamlit 1.51 or later.
@@ -43,6 +43,10 @@ a column it lacks reads as absent. CATALOG is the asteroid catalog that run read
 for the orbits and for how many classes were measured; without it, one named
 `asteroid_catalog.csv` beside FILE is used, and with neither those two are left
 out.
+
+An asteroid you open also shows what it is made of, by mineral and by element, and
+how much of each a mission brings home. That is read from the manifest the model
+writes beside FILE (`FILE.manifest.json` in place of `.csv`), since calc 1.52.0.
 
 From another Streamlit app:
 

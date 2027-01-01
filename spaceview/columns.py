@@ -68,11 +68,13 @@ MASS_CASCADE = (
     ("m_outbound_prop_kg", "Outbound propellant"),
     ("m_at_asteroid_kg", "Mass at asteroid"),
     ("hardware_total_kg", "Hardware total"),
+    ("mining_rig_kg", "Mining rig"),
     ("power_system_kg", "Power system"),
     ("ep_system_kg", "Electric propulsion system"),
     ("m_return_prop_kg", "Return propellant"),
     ("m_dry_return_kg", "Return vehicle dry"),
     ("tps_mass_kg", "Thermal protection"),
+    ("landing_stage_kg", "Landing stage, part of the vehicle above"),
     ("max_payload_kg", "Payload delivered"),
 )
 
@@ -95,6 +97,7 @@ MODEL_TERMS = (
     ("launch_window_wait_yr", "Launch-window wait (yr)"),
     ("water_liberated_kg", "Water liberated (kg)"),
     ("ep_power_w", "EP power (W)"),
+    ("ep_burn_limit_yr", "Longest the electric engine may burn (yr)"),
     ("processing_power_w", "Processing power (W)"),
 )
 
@@ -108,7 +111,9 @@ COMPOSITION = (
 
 # Read one at a time when a single body is opened.
 ONE_BODY = ("delivery_destination", "isp_s", "is_electric", "payload_mix",
-            "payload_dominant_phase", "payload_dominant_frac")
+            "payload_dominant_phase", "payload_dominant_frac", "power_source",
+            "load_limit_kg", "comp_class", "programme_missions", "launches_per_ship",
+            "hold_pieces", "rigs_in_a_row", "ships_built", "reflown_share", "full_makeup")
 
 # What only a body that is opened shows: a small copy fills these for its best
 # bodies and leaves them blank for the rest.
